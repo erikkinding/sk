@@ -1,19 +1,19 @@
 name: Auto-merge Dependabot
 
 on:
-  pull_request:
+  pull_request_target:
     branches: [main]
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   auto-merge:
     if: github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
+      # Use the release credential so the merge can trigger the release workflow.
+      # Keep this job free of PR checkouts and PR code.
       - run: gh pr merge --auto --squash "$PR_URL"
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
