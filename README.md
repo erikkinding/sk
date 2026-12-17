@@ -123,3 +123,10 @@ The test suite (`integration_test.go`) covers every feature end-to-end:
 - printing the current context and namespace (`-c`)
 - selection validation
 
+### Run Dependabot manually
+
+Repository admins can check for updates between weekly runs.
+
+1. Open [Dependabot](https://github.com/erikkinding/sk/network/updates) under **Insights → Dependency graph → Dependabot**.
+2. Select **Recent update jobs** for Go modules or GitHub Actions.
+3. Click **Check for updates**. Repeat for the other ecosystem to check both.
