@@ -69,7 +69,7 @@ jobs:
             -o sk_${{ matrix.goos }}_${{ matrix.goarch }} .
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sk_${{ matrix.goos }}_${{ matrix.goarch }}
           path: sk_${{ matrix.goos }}_${{ matrix.goarch }}
