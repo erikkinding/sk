@@ -1,9 +1,8 @@
 name: Release
 
 on:
-  pull_request_target:
+  push:
     branches: [main]
-    types: [closed]
   workflow_dispatch:
     inputs:
       version:
@@ -20,11 +19,10 @@ concurrency:
 jobs:
   # ── 1. tag ────────────────────────────────────────────────────────────────
   tag:
+    # The README update is part of the current release.
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.pull_request.merged &&
-       github.event.pull_request.user.login == 'dependabot[bot]' &&
-       github.event.pull_request.head.repo.full_name == github.repository)
+      !startsWith(github.event.head_commit.message, 'Update README install version to v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -34,7 +32,7 @@ jobs:
       - name: Checkout sk
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
       - name: Resolve release version
@@ -43,10 +41,17 @@ jobs:
           REQUESTED_VERSION: ${{ inputs.version }}
         run: |
           version="$REQUESTED_VERSION"
-          if [[ "$GITHUB_EVENT_NAME" == pull_request_target ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             latest=$(git describe --tags --abbrev=0 2>/dev/null || echo v0.0.0)
             IFS=. read -r major minor patch <<< "${latest#v}"
-            version="${major}.${minor}.$((patch + 1))"
+            subject=$(git log -1 --format=%s)
+            if [[ "$subject" == feat* ]]; then
+              minor=$((minor + 1))
+              patch=0
+            else
+              patch=$((patch + 1))
+            fi
+            version="${major}.${minor}.${patch}"
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
 
@@ -76,7 +81,7 @@ jobs:
       - name: Checkout sk
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          ref: ${{ github.sha }}
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -167,19 +172,20 @@ jobs:
           GH_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
         run: |
           branch="release/v${VERSION}"
+          title="Update README install version to v${VERSION}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
           sed -i "s|go install github.com/erikkinding/sk@v[^\"]*|go install github.com/erikkinding/sk@v${VERSION}|" README.md
           git add README.md
-          git commit -m "Update README install version to v${VERSION}"
+          git commit -m "$title"
           git push origin "$branch"
           gh pr create \
-            --title "Release v${VERSION}" \
+            --title "$title" \
             --body "Automated README update for v${VERSION}." \
             --base main \
             --head "$branch"
-          gh pr merge --auto --squash
+          gh pr merge --auto --squash --subject "$title"
 
       - name: Update Homebrew formula
         env:
