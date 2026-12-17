@@ -1,15 +1,30 @@
 name: Release
 
 on:
+  pull_request_target:
+    branches: [main]
+    types: [closed]
   workflow_dispatch:
     inputs:
       version:
         description: "Version to release (e.g. 0.4.0)"
         required: true
 
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  queue: max
+
 jobs:
   # ── 1. tag ────────────────────────────────────────────────────────────────
   tag:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged &&
+       github.event.pull_request.user.login == 'dependabot[bot]' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -19,22 +34,30 @@ jobs:
       - name: Checkout sk
         uses: actions/checkout@v4
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Resolve release version
+        id: version
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          version="$REQUESTED_VERSION"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request_target ]]; then
+            latest=$(git describe --tags --abbrev=0 2>/dev/null || echo v0.0.0)
+            IFS=. read -r major minor patch <<< "${latest#v}"
+            version="${major}.${minor}.$((patch + 1))"
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
 
       - name: Create and push tag
         env:
-          VERSION: ${{ github.event.inputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git tag "v${VERSION}"
           git push origin "v${VERSION}"
-
-      - name: Extract version
-        id: version
-        env:
-          VERSION: ${{ github.event.inputs.version }}
-        run: echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
   # ── 2. build ──────────────────────────────────────────────────────────────
   build:
@@ -52,6 +75,8 @@ jobs:
     steps:
       - name: Checkout sk
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
 
       - name: Set up Go
         uses: actions/setup-go@v5
